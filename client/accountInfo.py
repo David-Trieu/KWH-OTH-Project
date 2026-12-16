@@ -52,7 +52,7 @@ class accountInfo:
         for Txbyte in newutxos:
             TxObj = newutxos[Txbyte]
             for index, txout in enumerate(TxObj.tx_outs):
-                if txout.script_pubkey.cmds[2] == self.fromPubKeyHash:
+                if txout is not None and txout.script_pubkey.cmds[2] == self.fromPubKeyHash:
                     self.Balance += txout.amount
         return self.Balance / self.COIN
 

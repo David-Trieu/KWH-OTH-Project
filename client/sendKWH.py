@@ -54,13 +54,18 @@ class SendKWH:
                 break
 
             for index, txout in enumerate(tx_obj.tx_outs):
+                if txout is None:
+                    # bereits verbrauchter Output
+                    continue
                 if txout.script_pubkey.cmds[2] == self.fromPubKeyHash:
                     self.Total += txout.amount
-                    prev_tx_bytes = bytes.fromhex(tx_obj.id())
+                    # Der Dict-Key ist die urspruengliche TxId. tx_obj.id() wuerde
+                    # nach dem Verbrauch einzelner Outputs eine andere ID liefern.
+                    prev_tx_bytes = bytes.fromhex(tx_id_hex)
                     TxIns.append(TxIn(prev_tx_bytes, index))
                     selected_utxos_count += 1
                     print(
-                        f"DEBUG (sendKWH.py): Ausgewählter Input: {tx_obj.id()}:{index}, Betrag: {txout.amount}. Aktuelle Input-Summe: {self.Total}")
+                        f"DEBUG (sendKWH.py): Ausgewählter Input: {tx_id_hex}:{index}, Betrag: {txout.amount}. Aktuelle Input-Summe: {self.Total}")
 
                     if self.Total >= amount_needed:
                         break
@@ -110,7 +115,8 @@ class SendKWH:
             if not original_prev_tx_obj:
                 raise ValueError(f"Missing previous transaction for signing: {prev_tx_id_hex}")
 
-            if not (0 <= prev_tx_out_index < len(original_prev_tx_obj.tx_outs)):
+            if (not (0 <= prev_tx_out_index < len(original_prev_tx_obj.tx_outs))
+                    or original_prev_tx_obj.tx_outs[prev_tx_out_index] is None):
                 raise IndexError(f"Invalid previous output index for signing: {prev_tx_out_index}")
 
             script_pubkey_of_spent_output = original_prev_tx_obj.tx_outs[prev_tx_out_index].script_pubkey
