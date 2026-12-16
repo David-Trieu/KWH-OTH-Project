@@ -23,11 +23,11 @@ Repository angelegt; Schwierigkeitsberechnung, Transaktionen im Block, Merkle Ro
 Voraussetzung: Python 3.10 oder neuer.
 
 ```bash
-pip install flask waitress requests pycryptodome base58 pytest
-PYTHONPATH=. python Blockchain/backend/core/blockchain.py
+pip install -r requirements.txt
+python main.py
 ```
 
-Das startet das Mining und die Wallet unter http://127.0.0.1:5000. Tests: `PYTHONPATH=. pytest Blockchain/tests`.
+Das startet das Mining und die Wallet unter http://127.0.0.1:5000. Tests: `pytest Blockchain/tests`.
 
 ## Aufbau
 
