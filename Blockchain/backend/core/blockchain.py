@@ -322,13 +322,14 @@ class Blockchain:
 
         current_time = time.time()
         if current_time - self.last_price_check_time < self.price_check_interval:
-            print("DEBUG: Preisprüfung übersprungen (zu kurzes Intervall seit letzter Prüfung).")
             return
 
         electricity_price = self.get_current_electricity_price()
 
         if electricity_price is None:
             print("DEBUG: Konnte keinen Strompreis abrufen. Target bleibt unverändert.")
+            # Nicht bei jedem Block erneut anfragen, sondern nach 5 Minuten wieder.
+            self.last_price_check_time = current_time - self.price_check_interval + 300
             return
 
         print(f"{electricity_price} ct pro KWh")
@@ -349,7 +350,8 @@ class Blockchain:
 
 
 
-if __name__ == "__main__":
+def run():
+    """Startet Web-Wallet (Flask/Waitress) und Mining in zwei Prozessen."""
     with Manager() as manager:
         utxos = function1(manager)
         MemPool = function2(manager)
@@ -361,5 +363,14 @@ if __name__ == "__main__":
 
         print("Starte Blockchain-Prozess...")
         blockchain = Blockchain(utxos, MemPool)
-        blockchain.main()
-        print("Blockchain-Prozess gestartet.")
+        try:
+            blockchain.main()
+        except KeyboardInterrupt:
+            print("Beende Mining...")
+        finally:
+            webapp.terminate()
+            webapp.join()
+
+
+if __name__ == "__main__":
+    run()

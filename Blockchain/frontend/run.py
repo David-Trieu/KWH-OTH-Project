@@ -1,5 +1,7 @@
 from flask import Flask, render_template, request, session, redirect, url_for
 import json
+import os
+import secrets
 
 from Blockchain.backend.core.database.database import AccountDB
 from client.account import account
@@ -9,7 +11,8 @@ from waitress import serve
 
 app = Flask(__name__)
 
-app.secret_key = 'BAD_SECRET_KEY'
+# Session-Schluessel aus der Umgebung lesen, sonst pro Start zufaellig erzeugen.
+app.secret_key = os.environ.get('FLASK_SECRET_KEY') or secrets.token_hex(32)
 
 UTXOS = None
 MEMPOOL = None
@@ -61,11 +64,20 @@ def wallet():
     message = ''
     current_user_address = session.get('myAccount', None)
 
-    test = session.get('myAccount', None)
+    if current_user_address is None:
+        return redirect(url_for('login'))
+
+    if UTXOS is None or MEMPOOL is None:
+        message = "System nicht vollständig initialisiert. Bitte neu starten oder Blockchain-Startup prüfen."
+        return render_template('wallet.html', message=message, balance=0, transactionHistory=[])
+
+    test = current_user_address
+    transaction_history_data = []
     myacc = accountInfo(test, UTXOS)
     try:
         balance = myacc.getBalance()
-    except ValueError:
+    except (ValueError, IndexError, OverflowError):
+        session.pop('myAccount', None)
         return render_template('login.html', message="Diese Adresse existiert nicht")
     transactionHistory, code = myacc.get_address_history(test)
 
@@ -94,24 +106,23 @@ def wallet():
         print(f"Fehler beim Abrufen der Transaktionshistorie: Status {transactionHistory}, Antwort: {error_msg}")
         transaction_history_data = []
 
-
-    if test is None:
-        return redirect(url_for('index'))
-
-    if UTXOS is None or MEMPOOL is None:
-        message = "System nicht vollständig initialisiert. Bitte neu starten oder Blockchain-Startup prüfen."
-        return render_template('wallet.html', message=message, balance=0)
-
-    myacc = accountInfo(current_user_address, UTXOS)
-    balance = myacc.getBalance()
-
     if request.method == 'POST':
-        ToAddress = request.form.get('toAddress')
+        ToAddress = (request.form.get('toAddress') or '').strip()
         Amount = request.form.get('Amount', type=int)
+
+        if not ToAddress or Amount is None or Amount <= 0:
+            message = "Bitte eine Empfängeradresse und einen positiven, ganzzahligen Betrag angeben."
+            return render_template('wallet.html', message=message, balance=balance,
+                                   transactionHistory=transaction_history_data)
 
         send_kwh_processor = SendKWH(current_user_address, ToAddress, Amount, UTXOS)
 
-        TxObj = send_kwh_processor.prepareTransaction()
+        try:
+            TxObj = send_kwh_processor.prepareTransaction()
+        except (ValueError, IndexError, KeyError, OverflowError) as e:
+            # z. B. ungueltige Empfaengeradresse oder fehlender privater Schluessel
+            print(f"ERROR (run.py): Transaktion konnte nicht vorbereitet werden: {e}")
+            TxObj = False
 
         if TxObj is False:
             message = "Transaktion konnte nicht erstellt werden: Unzureichendes Guthaben, Schlüssel nicht gefunden oder anderer Fehler. Details in den Server-Logs."
