@@ -47,13 +47,17 @@ def function1(manager_instance: Manager):
         for tx in block.transactions:
             tx_id_hex = tx.id()
 
-            filtered_tx_outs = []
-            for i, tx_out in enumerate(tx.tx_outs):
-                if (tx_id_hex, i) not in spent_outputs:
-                    filtered_tx_outs.append(tx_out)
+            # Verbrauchte Outputs werden durch None ersetzt statt entfernt, damit die
+            # Output-Indizes (prev_index) stabil bleiben. Der Dict-Key bleibt die
+            # urspruengliche TxId.
+            unspent_tx_outs = [
+                tx_out if (tx_id_hex, i) not in spent_outputs else None
+                for i, tx_out in enumerate(tx.tx_outs)
+            ]
 
-            if filtered_tx_outs:
-                temp_tx = Tx(tx.version, tx.tx_ins, filtered_tx_outs, tx.locktime, tx.segwit)
+            if any(tx_out is not None for tx_out in unspent_tx_outs):
+                temp_tx = Tx(tx.version, tx.tx_ins, unspent_tx_outs, tx.locktime, tx.segwit)
+                temp_tx.TxId = tx_id_hex
                 utxos_dict[tx_id_hex] = temp_tx
             else:
                 print(f"DEBUG: Alle Outputs von Transaktion {tx_id_hex} sind verbraucht.")
@@ -103,15 +107,14 @@ class Blockchain:
             if prev_tx_id_hex in self.utxos:
                 prev_trans_utxo = self.utxos[prev_tx_id_hex]
 
-                if 0 <= prev_tx_out_index < len(prev_trans_utxo.tx_outs):
-                    spent_output_amount = prev_trans_utxo.tx_outs[prev_tx_out_index].amount
+                if (0 <= prev_tx_out_index < len(prev_trans_utxo.tx_outs)
+                        and prev_trans_utxo.tx_outs[prev_tx_out_index] is not None):
+                    # Output als verbraucht markieren, ohne die Indizes der
+                    # uebrigen Outputs zu verschieben.
+                    new_tx_outs = list(prev_trans_utxo.tx_outs)
+                    new_tx_outs[prev_tx_out_index] = None
 
-                    new_tx_outs = [
-                        tx_out for i, tx_out in enumerate(prev_trans_utxo.tx_outs)
-                        if i != prev_tx_out_index
-                    ]
-
-                    if not new_tx_outs:
+                    if all(tx_out is None for tx_out in new_tx_outs):
                         utxos_to_delete_from_cache.append(prev_tx_id_hex)
                     else:
                         prev_trans_utxo.tx_outs = new_tx_outs
@@ -169,7 +172,8 @@ class Blockchain:
             if prev_tx_id_hex in self.utxos:
                 prev_trans = self.utxos[prev_tx_id_hex]
 
-                if 0 <= prev_tx_out_index < len(prev_trans.tx_outs):
+                if (0 <= prev_tx_out_index < len(prev_trans.tx_outs)
+                        and prev_trans.tx_outs[prev_tx_out_index] is not None):
                     input_val = prev_trans.tx_outs[prev_tx_out_index].amount
                     self.input_amount += input_val
                 else:

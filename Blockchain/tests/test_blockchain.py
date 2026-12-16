@@ -124,20 +124,26 @@ def test_remove_spent_transactions(empty_blockchain_instance):
     blockchain.remove_spent_transactions = [[spent_tx_id_bytes_1, 0]]
     blockchain.remove_spent_Transactions()
 
+    # Verbrauchte Outputs werden zu None, die Indizes der anderen bleiben stabil.
     assert tx_id_multi_out in blockchain.utxos
-    assert len(blockchain.utxos[tx_id_multi_out].tx_outs) == 2
-    assert blockchain.utxos[tx_id_multi_out].tx_outs[
-               0].amount == 200
-    assert blockchain.utxos[tx_id_multi_out].tx_outs[1].amount == 300
+    outs = blockchain.utxos[tx_id_multi_out].tx_outs
+    assert outs[0] is None
+    assert outs[1].amount == 200
+    assert outs[2].amount == 300
 
-    blockchain.remove_spent_transactions = [[spent_tx_id_bytes_1, 0]]
+    blockchain.remove_spent_transactions = [[spent_tx_id_bytes_1, 2]]
     blockchain.remove_spent_Transactions()
 
-    assert tx_id_multi_out in blockchain.utxos
-    assert len(blockchain.utxos[tx_id_multi_out].tx_outs) == 1
-    assert blockchain.utxos[tx_id_multi_out].tx_outs[0].amount == 300
+    outs = blockchain.utxos[tx_id_multi_out].tx_outs
+    assert outs[1].amount == 200
+    assert outs[2] is None
 
+    # Ein bereits verbrauchter Output darf nicht nochmal "verbraucht" werden.
     blockchain.remove_spent_transactions = [[spent_tx_id_bytes_1, 0]]
+    blockchain.remove_spent_Transactions()
+    assert blockchain.utxos[tx_id_multi_out].tx_outs[1].amount == 200
+
+    blockchain.remove_spent_transactions = [[spent_tx_id_bytes_1, 1]]
     blockchain.remove_spent_Transactions()
 
     assert tx_id_multi_out not in blockchain.utxos
