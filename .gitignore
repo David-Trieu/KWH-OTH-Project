@@ -1,8 +1,10 @@
-.idea
+# IDE
+.idea/
+.vscode/
 
-__pycache__/*
-* .pyc
-* .pyo
-* .pyd
-/pycache/*
-**/__pycache__/
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
